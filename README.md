@@ -21,7 +21,7 @@ NebGov is the canonical governance framework for the Stellar ecosystem — a mod
 | Commit-reveal voting   | Optional two-phase voting that hides vote choices until the reveal window ([docs](./docs/commit-reveal.md)) |
 | Delegation             | Delegate voting power to any address, in full or split by percentage ([docs](./docs/split-delegation.md)) |
 | Time-locked voting boost | Lock tokens to gain amplified, linearly-decaying voting power ([docs](./docs/vote-escrow.md)) |
-| Multi-sig treasury     | DAO-controlled treasury with configurable threshold |
+| Multi-sig treasury     | DAO-controlled treasury with configurable threshold ([docs](./docs/treasury.md)) |
 | Treasury yield strategies | Governance-controlled allocation of idle treasury funds to whitelisted yield adapters ([docs](./docs/treasury-strategies.md)) |
 | Permissionless factory | Deploy your own governance instance in one call     |
 | Conviction voting      | Self-executing voting based on staking duration and amount ([docs](./docs/conviction-voting.md)) |
@@ -45,7 +45,7 @@ NebGov is the canonical governance framework for the Stellar ecosystem — a mod
 | `contracts/timelock`            | Delayed execution controller ([docs](./docs/timelock.md))        |
 | `contracts/token-votes`         | Voting power with checkpointing and delegation                   |
 | `contracts/governor-factory`    | Permissionless governor deployer ([docs](./docs/governor-factory.md)) |
-| `contracts/treasury`            | Multi-sig treasury with budget streams                           |
+| `contracts/treasury`            | Multi-sig treasury with budget streams ([docs](./docs/treasury.md)) |
 | `contracts/token-votes-wrapper` | SEP-41 token wrapper that adds governance voting ([docs](./docs/token-votes-wrapper.md)) |
 | `contracts/co-sponsorship`      | Pool voting power to meet the proposal threshold ([docs](./docs/co-sponsorship.md)) |
 | `contracts/liquidity`           | Protocol-owned liquidity pools (constant-product AMM) ([docs](./docs/liquidity.md)) |
