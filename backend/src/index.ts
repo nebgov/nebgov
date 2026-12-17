@@ -21,6 +21,7 @@ import { signalAnchorService } from "./jobs/signal-anchor";
 import { governanceTuningAnalyzer } from "./jobs/governance-tuning-analyzer";
 import { votingRewardsEpochService } from "./jobs/voting-rewards-epoch";
 import { treasuryStreamsExecutor } from "./jobs/treasury-streams-executor";
+import { authCleanup } from "./jobs/auth-cleanup";
 import { jobHealthTracker } from "./jobs/health-tracker";
 import { runBackendMigrations } from "./db/migrationRunner";
 import pino from "pino";
@@ -161,6 +162,9 @@ async function bootstrap(): Promise<void> {
     // Start the notification engine's background jobs
     notificationProcessor.start();
     deliveryRetry.start();
+
+    // Start the auth token cleanup job
+    authCleanup.start();
 
     // Start the signaling poll finalizer / on-chain anchor job
     signalAnchorService.start();
