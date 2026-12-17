@@ -150,7 +150,7 @@ app.use(
 async function bootstrap(): Promise<void> {
   validateConfig();
   await runBackendMigrations();
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     logger.info({ port: PORT }, "Backend server running");
 
     // Start the security monitor
@@ -176,6 +176,24 @@ async function bootstrap(): Promise<void> {
       treasuryStreamsExecutor.start();
     }
   });
+
+  const shutdown = (signal: string) => {
+    logger.info({ signal }, "Shutdown requested");
+    securityMonitor.stop();
+    notificationProcessor.stop();
+    deliveryRetry.stop();
+    signalAnchorService.stop();
+    governanceTuningAnalyzer.stop();
+    votingRewardsEpochService.stop();
+    if (process.env.TREASURY_STREAMS_CONTRACT_ID) treasuryStreamsExecutor.stop();
+    server.close((error) => {
+      if (error) logger.error({ err: error }, "Graceful shutdown failed");
+      else logger.info("Backend server stopped");
+      process.exit(error ? 1 : 0);
+    });
+  };
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
 }
 
 if (process.env.NODE_ENV !== "test") {
