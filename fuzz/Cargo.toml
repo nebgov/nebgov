@@ -23,6 +23,9 @@ path = "../contracts/treasury"
 [dependencies.sorogov-timelock]
 path = "../contracts/timelock"
 
+[dependencies.sorogov-optimistic-governor]
+path = "../contracts/optimistic-governor"
+
 [dependencies.sorogov-proposal-bonds]
 path = "../contracts/proposal-bonds"
 
@@ -50,6 +53,11 @@ doc = false
 [[bin]]
 name = "timelock"
 path = "fuzz_targets/timelock.rs"
+doc = false
+
+[[bin]]
+name = "optimistic_governor"
+path = "fuzz_targets/optimistic_governor.rs"
 doc = false
 
 [[bin]]
