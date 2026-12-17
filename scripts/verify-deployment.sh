@@ -118,6 +118,9 @@ check "  governor.quorum_numerator" \
 check "  governor.proposal_threshold" \
   "$(query "${GOVERNOR_ADDRESS:-}" proposal_threshold)" \
   "${PROPOSAL_THRESHOLD:-100000000}"
+check "  governor.proposal_grace_period" \
+  "$(query "${GOVERNOR_ADDRESS:-}" proposal_grace_period)" \
+  "${PROPOSAL_GRACE_PERIOD:-120960}"
 
 # ---- Treasury ----------------------------------------------------------
 info "Treasury (${TREASURY_ADDRESS:-<not set>})"
@@ -210,6 +213,21 @@ if [[ "$VOTING_REWARDS_ADMIN" != "ERROR" ]]; then
   check "  voting_rewards.admin" \
     "$VOTING_REWARDS_ADMIN" \
     "\"${GOVERNOR_ADDRESS:-}\""
+fi
+
+# ---- GuardianCouncil -------------------------------------------------------
+info "GuardianCouncil (${GUARDIAN_COUNCIL_ADDRESS:-<not set>})"
+check_initialized "  guardian_council.admin" \
+  "$(query "${GUARDIAN_COUNCIL_ADDRESS:-}" admin)"
+
+# ---- TreasuryStreams -------------------------------------------------------
+info "TreasuryStreams (${TREASURY_STREAMS_ADDRESS:-<not set>})"
+TREASURY_STREAMS_ADMIN="$(query "${TREASURY_STREAMS_ADDRESS:-}" admin)"
+check_initialized "  treasury_streams.admin" "$TREASURY_STREAMS_ADMIN"
+if [[ "$TREASURY_STREAMS_ADMIN" != "ERROR" ]]; then
+  check_contains "  treasury_streams.admin_is_treasury" \
+    "$TREASURY_STREAMS_ADMIN" \
+    "${TREASURY_ADDRESS:-}"
 fi
 
 printf '\n'
