@@ -450,6 +450,20 @@ Primary database for indexed governance data:
 - Treasury transfers
 - Indexer state
 
+**Table Ownership**
+
+Both the backend and indexer services access the same PostgreSQL database but maintain separate migration tracking tables (`pgmigrations_nebgov_backend` and `pgmigrations_nebgov_indexer`). To prevent schema conflicts, table ownership is defined as follows:
+
+| Table(s) | Owner | Reason |
+|----------|-------|--------|
+| `liquidity_events`, `swap_events`, `pool_fee_updates` | Indexer | Chain-derived data from liquidity contract events |
+| `reward_epochs`, `reward_claims`, `reward_pool_fundings` | Indexer | Chain-derived data from voting-rewards contract events |
+| `voting_reward_epochs`, `voting_reward_claims` | Backend | Application-level voting rewards (deprecated — migrate to indexer tables) |
+| All other governance tables | Indexer | Chain-derived data from governor and related contract events |
+| Notification, auth, relay, and dashboard tables | Backend | Application-level data |
+
+The backend should gradually migrate off its own voting-rewards tables and read from the indexer's `reward_*` tables instead. All chain-derived data is authoritative in the indexer and should not be duplicated in backend migrations.
+
 #### Redis Cache
 Caching layer for frequently accessed data:
 - Proposal lists

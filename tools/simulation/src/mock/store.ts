@@ -97,6 +97,7 @@ export interface ContractAddresses {
   treasury: string;
   convictionVoting: string;
   proposalBonds: string;
+  votingRewards: string;
 }
 
 export type OptimisticProposalLifecycle =
@@ -247,6 +248,23 @@ export interface ConvictionVotingState {
   /** Accrual weight applied to staked power, in bps. */
   weightBps: number;
   nextProposalId: bigint;
+}
+
+export interface VotingRewardsState {
+  admin?: string;
+  rewardToken?: string;
+  epochDurationLedgers: number;
+  currentEpochId?: bigint;
+  availablePool: bigint;
+  epochs: Map<bigint, {
+    epochId: bigint;
+    startLedger: number;
+    endLedger: number;
+    merkleRoot: string | null;
+    totalRewardAmount: bigint;
+    publishedLedger: number | null;
+  }>;
+  claims: Map<string, boolean>;
   proposals: Map<bigint, ConvictionProposalRecord>;
   /** proposalId -> (staker -> committed amount). */
   stakes: Map<bigint, Map<string, bigint>>;
@@ -296,6 +314,7 @@ export interface MockLedgerStore {
   treasury: TreasuryState;
   convictionVoting: ConvictionVotingState;
   proposalBonds: ProposalBondsState;
+  votingRewards: VotingRewardsState;
 }
 
 export function cloneStore(store: MockLedgerStore): MockLedgerStore {

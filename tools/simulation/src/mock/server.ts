@@ -22,6 +22,7 @@ import { optimisticGovernorExecutor } from "./optimistic-governor-executor";
 import { convictionVotingExecutor } from "./conviction-voting-executor";
 import { proposalBondsExecutor } from "./proposal-bonds-executor";
 import { treasuryExecutor, StreamBudgetReportRecord, TreasuryBudgetSummaryRecord } from "./treasury-executor";
+import { votingRewardsExecutor } from "./voting-rewards-executor";
 import {
   encAddress,
   encBool,
@@ -526,6 +527,13 @@ export class MockSorobanServer {
         throw new Error(`MockSorobanServer: unknown proposal-bonds function ${invocation.functionName}`);
       }
       return handler(store, this.clock, invocation.caller, invocation.args);
+    }
+    if (contract === "votingRewards") {
+      const handler = (votingRewardsExecutor as Record<string, (...a: unknown[]) => unknown>)[invocation.functionName];
+      if (!handler) {
+        throw new Error(`MockSorobanServer: unknown voting-rewards function ${invocation.functionName}`);
+      }
+      return handler(store.votingRewards, this.clock, invocation.caller, invocation.args);
     }
     const handler = (tokenVotesExecutor as Record<string, (...a: unknown[]) => unknown>)[invocation.functionName];
     if (!handler) throw new Error(`MockSorobanServer: unknown votes function ${invocation.functionName}`);
