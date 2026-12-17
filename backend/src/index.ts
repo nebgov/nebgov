@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import competitionsRouter from "./routes/competitions";
 import leaderboardRouter from "./routes/leaderboard";
 import authRouter from "./routes/auth";
@@ -33,6 +34,9 @@ import { validateConfig } from "./config";
 dotenv.config();
 
 const app = express();
+app.disable("x-powered-by");
+// Swagger UI is served in development and needs its own inline resources.
+app.use(helmet({ contentSecurityPolicy: process.env.NODE_ENV === "production" ? undefined : false }));
 const PORT = process.env.PORT || 3001;
 
 // Rate limiters
