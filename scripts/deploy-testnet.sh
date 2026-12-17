@@ -341,16 +341,16 @@ stellar contract invoke \
   2>/dev/null && ok "voting-rewards initialized" \
   || warn "voting-rewards already initialized (or init failed — check manually)"
 
-info "Setting voting-rewards admin to governor ..."
+info "Proposing voting-rewards admin transfer to governor ..."
 stellar contract invoke \
   --id "$VOTING_REWARDS_ADDRESS" \
   --source "$IDENTITY" \
   --network "$NETWORK" \
-  -- set_admin \
+  -- propose_admin \
   --admin "$DEPLOYER_ADDR" \
   --new_admin "$GOVERNOR_ADDRESS" \
-  2>/dev/null && ok "voting-rewards admin set to governor" \
-  || warn "voting-rewards admin already rotated (or set_admin failed — run verify-deployment.sh)"
+  2>/dev/null && ok "voting-rewards admin transfer proposed — requires governance proposal to call accept_admin" \
+  || warn "voting-rewards admin transfer already proposed or failed — run verify-deployment.sh"
 
 # Persist voting-rewards parameters
 persist "VOTING_REWARDS_EPOCH_DURATION" "$VOTING_REWARDS_EPOCH_DURATION"

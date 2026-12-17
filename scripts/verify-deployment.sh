@@ -92,7 +92,7 @@ printf '\n'
 # ---- TokenVotes --------------------------------------------------------
 info "TokenVotes (${TOKEN_VOTES_ADDRESS:-<not set>})"
 check "  token_votes.admin" \
-  "$(query "${TOKEN_VOTES_ADDRESS:-}" admin)" \
+  "$(query "${TOKEN_VOTES_ADDRESS:-}" get_admin)" \
   "\"${DEPLOYER_ADDR}\""
 
 # ---- Timelock ----------------------------------------------------------
@@ -145,8 +145,8 @@ fi
 
 # ---- Liquidity ---------------------------------------------------------
 info "Liquidity (${LIQUIDITY_ADDRESS:-<not set>})"
-check "  liquidity.governor" \
-  "$(query "${LIQUIDITY_ADDRESS:-}" governor)" \
+check "  liquidity.admin" \
+  "$(query "${LIQUIDITY_ADDRESS:-}" get_admin)" \
   "\"${DEPLOYER_ADDR}\""
 
 # ---- OptimisticGovernor -------------------------------------------------
@@ -172,11 +172,6 @@ info "VoteEscrow (${VOTE_ESCROW_ADDRESS:-<not set>})"
 check_initialized "  vote_escrow.admin" \
   "$(query "${VOTE_ESCROW_ADDRESS:-}" admin)"
 
-# ---- VotingRewards -------------------------------------------------------
-info "VotingRewards (${VOTING_REWARDS_ADDRESS:-<not set>})"
-check_initialized "  voting_rewards.total_pool" \
-  "$(query "${VOTING_REWARDS_ADDRESS:-}" total_pool)"
-
 # ---- ProposalBonds -------------------------------------------------------
 info "ProposalBonds (${PROPOSAL_BONDS_ADDRESS:-<not set>})"
 PROPOSAL_BONDS_SETTINGS="$(query "${PROPOSAL_BONDS_ADDRESS:-}" get_settings)"
@@ -189,18 +184,18 @@ fi
 
 # ---- CoSponsorship -------------------------------------------------------
 info "CoSponsorship (${CO_SPONSORSHIP_ADDRESS:-<not set>})"
-check_initialized "  co_sponsorship.admin" \
-  "$(query "${CO_SPONSORSHIP_ADDRESS:-}" admin)"
+check_initialized "  co_sponsorship.get_admin" \
+  "$(query "${CO_SPONSORSHIP_ADDRESS:-}" get_admin)"
 
 # ---- TokenVotesWrapper ---------------------------------------------------
 info "TokenVotesWrapper (${WRAPPER_ADDRESS:-<not set>})"
-check_initialized "  token_votes_wrapper.admin" \
-  "$(query "${WRAPPER_ADDRESS:-}" admin)"
+check_initialized "  token_votes_wrapper.get_admin" \
+  "$(query "${WRAPPER_ADDRESS:-}" get_admin)"
 
 # ---- GovernorFactory -----------------------------------------------------
 info "GovernorFactory (${FACTORY_ADDRESS:-<not set>})"
-check_initialized "  governor_factory.admin" \
-  "$(query "${FACTORY_ADDRESS:-}" admin)"
+check_initialized "  governor_factory.get_admin" \
+  "$(query "${FACTORY_ADDRESS:-}" get_admin)"
 
 # ---- VotingRewards -------------------------------------------------------
 info "VotingRewards (${VOTING_REWARDS_ADDRESS:-<not set>})"
