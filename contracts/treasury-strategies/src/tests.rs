@@ -204,3 +204,198 @@ fn test_get_treasury_returns_configured_treasury() {
     let (_env, client, _admin, treasury, _token, _sac_admin) = setup();
     assert_eq!(client.get_treasury(), treasury);
 }
+#[test]
+fn test_deposit_via_real_treasury_multisig_without_mock_all_auths() {
+    use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+    use soroban_sdk::{vec, IntoVal, Symbol, Val};
+    use sorogov_treasury::{TreasuryContract, TreasuryContractClient};
+
+    let env = Env::default();
+    // Intentionally no env.mock_all_auths().
+
+    let admin = Address::generate(&env);
+    let owner = Address::generate(&env);
+    let sac_admin = Address::generate(&env);
+
+    let token = env
+        .register_stellar_asset_contract_v2(sac_admin.clone())
+        .address();
+    let token_admin = StellarAssetClient::new(&env, &token);
+
+    let treasury_id = env.register(TreasuryContract, ());
+    let treasury = TreasuryContractClient::new(&env, &treasury_id);
+
+    let strategies_id = env.register(TreasuryStrategiesContract, ());
+    let strategies = TreasuryStrategiesContractClient::new(&env, &strategies_id);
+
+    let adapter_id = env.register(super::adapters::mock_adapter::MockAdapter, ());
+
+    // Setup (explicit auths, no blanket mock).
+    env.mock_auths(&[MockAuth {
+        address: &sac_admin,
+        invoke: &MockAuthInvoke {
+            contract: &token,
+            fn_name: "mint",
+            args: vec![&env, treasury_id.clone().into_val(&env), 1_000_i128.into_val(&env)],
+            sub_invokes: &[],
+        },
+    }]);
+    token_admin.mint(&treasury_id, &1_000);
+
+    env.mock_auths(&[MockAuth {
+        address: &admin,
+        invoke: &MockAuthInvoke {
+            contract: &strategies_id,
+            fn_name: "initialize",
+            args: vec![&env, admin.clone().into_val(&env), treasury_id.clone().into_val(&env)],
+            sub_invokes: &[],
+        },
+    }]);
+    strategies.initialize(&admin, &treasury_id);
+
+    env.mock_auths(&[MockAuth {
+        address: &admin,
+        invoke: &MockAuthInvoke {
+            contract: &strategies_id,
+            fn_name: "register_strategy",
+            args: vec![
+                &env,
+                admin.clone().into_val(&env),
+                adapter_id.clone().into_val(&env),
+                token.clone().into_val(&env),
+                10_000_u32.into_val(&env),
+                0_u32.into_val(&env),
+            ],
+            sub_invokes: &[],
+        },
+    }]);
+    let strategy_id = strategies.register_strategy(&admin, &adapter_id, &token, &10_000, &0);
+
+    // Initialize real treasury multisig (1-of-1).
+    let mut owners = soroban_sdk::Vec::new(&env);
+    owners.push_back(owner.clone());
+    let governor = Address::generate(&env);
+    env.mock_auths(&[MockAuth {
+        address: &owner,
+        invoke: &MockAuthInvoke {
+            contract: &treasury_id,
+            fn_name: "initialize",
+            args: vec![
+                &env,
+                owner.clone().into_val(&env),
+                owners.clone().into_val(&env),
+                1_u32.into_val(&env),
+                governor.clone().into_val(&env),
+            ],
+            sub_invokes: &[],
+        },
+    }]);
+    treasury.initialize(&owner, &owners, &1, &governor);
+
+    // 1) Treasury multisig executes token.transfer(treasury, strategies, amount)
+    // so funds are present for a pull-based deposit accounting step.
+    let transfer_args: soroban_sdk::Vec<Val> = vec![
+        &env,
+        treasury_id.clone().into_val(&env),
+        strategies_id.clone().into_val(&env),
+        200_i128.into_val(&env),
+    ];
+    let transfer_data = transfer_args.to_xdr(&env);
+    let transfer_fn = Symbol::new(&env, "transfer");
+
+    let submit_transfer_args = vec![
+        &env,
+        owner.clone().into_val(&env),
+        token.clone().into_val(&env),
+        transfer_fn.clone().into_val(&env),
+        transfer_data.clone().into_val(&env),
+    ];
+    env.mock_auths(&[MockAuth {
+        address: &owner,
+        invoke: &MockAuthInvoke {
+            contract: &treasury_id,
+            fn_name: "submit",
+            args: submit_transfer_args,
+            sub_invokes: &[],
+        },
+    }]);
+    let transfer_tx_id = treasury.submit(&owner, &token, &transfer_fn, &transfer_data);
+
+    env.mock_auths(&[MockAuth {
+        address: &owner,
+        invoke: &MockAuthInvoke {
+            contract: &treasury_id,
+            fn_name: "approve",
+            args: vec![&env, owner.clone().into_val(&env), transfer_tx_id.into_val(&env)],
+            sub_invokes: &[MockAuthInvoke {
+                contract: &token,
+                fn_name: "transfer",
+                args: vec![
+                    &env,
+                    treasury_id.clone().into_val(&env),
+                    strategies_id.clone().into_val(&env),
+                    200_i128.into_val(&env),
+                ],
+                sub_invokes: &[],
+            }],
+        },
+    }]);
+    treasury.approve(&owner, &transfer_tx_id);
+
+    // 2) Treasury multisig executes treasury_strategies.deposit(treasury, token, amount)
+    let deposit_args: soroban_sdk::Vec<Val> = vec![
+        &env,
+        treasury_id.clone().into_val(&env),
+        token.clone().into_val(&env),
+        200_i128.into_val(&env),
+    ];
+    let deposit_data = deposit_args.to_xdr(&env);
+    let deposit_fn = Symbol::new(&env, "deposit");
+
+    let submit_deposit_args = vec![
+        &env,
+        owner.clone().into_val(&env),
+        strategies_id.clone().into_val(&env),
+        deposit_fn.clone().into_val(&env),
+        deposit_data.clone().into_val(&env),
+    ];
+    env.mock_auths(&[MockAuth {
+        address: &owner,
+        invoke: &MockAuthInvoke {
+            contract: &treasury_id,
+            fn_name: "submit",
+            args: submit_deposit_args,
+            sub_invokes: &[],
+        },
+    }]);
+    let deposit_tx_id = treasury.submit(&owner, &strategies_id, &deposit_fn, &deposit_data);
+
+    env.mock_auths(&[MockAuth {
+        address: &owner,
+        invoke: &MockAuthInvoke {
+            contract: &treasury_id,
+            fn_name: "approve",
+            args: vec![&env, owner.clone().into_val(&env), deposit_tx_id.into_val(&env)],
+            sub_invokes: &[MockAuthInvoke {
+                contract: &strategies_id,
+                fn_name: "deposit",
+                args: vec![
+                    &env,
+                    treasury_id.clone().into_val(&env),
+                    token.clone().into_val(&env),
+                    200_i128.into_val(&env),
+                ],
+                sub_invokes: &[],
+            }],
+        },
+    }]);
+    treasury.approve(&owner, &deposit_tx_id);
+
+    let allocation = strategies.get_allocation(&strategy_id);
+    assert_eq!(allocation.amount, 200);
+
+    let token_client = soroban_sdk::token::TokenClient::new(&env, &token);
+    assert_eq!(token_client.balance(&strategies_id), 200);
+    assert_eq!(token_client.balance(&treasury_id), 800);
+}
+
