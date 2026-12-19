@@ -1,4 +1,4 @@
-import { Contract, Keypair, SorobanRpc, TransactionBuilder, BASE_FEE, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
+import { Contract, Keypair, SorobanRpc, TransactionBuilder, BASE_FEE, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { DeploySettings, GovernorEntry, FactoryConfig, VoteType } from "./types";
 import { getRpcUrl, getNetworkPassphrase } from "./network";
 
@@ -121,6 +121,63 @@ export class FactoryClient {
    */
   async deploy(signer: Keypair, token: string, settings: DeploySettings): Promise<bigint> {
     const account = await this.server.getAccount(signer.publicKey());
+    // The contract takes a single `DeploySettings` struct (Soroban limits
+    // functions to 10 arguments). Map keys are the snake_case field names.
+    const settingsScVal = xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("execution_window"),
+        val: nativeToScVal(settings.executionWindow ?? 1_209_600n, { type: "u64" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("guardian"),
+        val: nativeToScVal(settings.guardian, { type: "address" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("proposal_grace_period"),
+        val: nativeToScVal(settings.proposalGracePeriod, { type: "u32" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("proposal_threshold"),
+        val: nativeToScVal(settings.proposalThreshold, { type: "i128" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("quorum_numerator"),
+        val: nativeToScVal(settings.quorumNumerator, { type: "u32" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("timelock_delay"),
+        val: nativeToScVal(settings.timelockDelay, { type: "u64" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("treasury_owners"),
+        val: settings.treasuryOwners
+          ? xdr.ScVal.scvVec(
+              settings.treasuryOwners.map((owner) =>
+                nativeToScVal(owner, { type: "address" }),
+              ),
+            )
+          : xdr.ScVal.scvVoid(),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("treasury_threshold"),
+        val:
+          settings.treasuryThreshold != null
+            ? nativeToScVal(settings.treasuryThreshold, { type: "u32" })
+            : xdr.ScVal.scvVoid(),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("vote_type"),
+        val: nativeToScVal(this.voteTypeToUint(settings.voteType), { type: "u32" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("voting_delay"),
+        val: nativeToScVal(settings.votingDelay, { type: "u32" }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("voting_period"),
+        val: nativeToScVal(settings.votingPeriod, { type: "u32" }),
+      }),
+    ]);
     const tx = new TransactionBuilder(account, {
       fee: BASE_FEE,
       networkPassphrase: this.networkPassphrase,
@@ -130,14 +187,7 @@ export class FactoryClient {
           "deploy",
           nativeToScVal(signer.publicKey(), { type: "address" }),
           nativeToScVal(token, { type: "address" }),
-          nativeToScVal(settings.votingDelay, { type: "u32" }),
-          nativeToScVal(settings.votingPeriod, { type: "u32" }),
-          nativeToScVal(settings.quorumNumerator, { type: "u32" }),
-          nativeToScVal(settings.proposalThreshold, { type: "i128" }),
-          nativeToScVal(settings.timelockDelay, { type: "u64" }),
-          nativeToScVal(settings.guardian, { type: "address" }),
-          nativeToScVal(this.voteTypeToUint(settings.voteType), { type: "u32" }),
-          nativeToScVal(settings.proposalGracePeriod, { type: "u32" }),
+          settingsScVal,
         ),
       )
       .setTimeout(30)
