@@ -22,6 +22,9 @@ const TOPICS = {
   legacyProposalCreated: "prop_crtd",
   legacyVoteCast: "vote",
   legacyProposalExecuted: "execute",
+  governorDeployed: "GovernorDeployed",
+  wasmHashesUpdated: "WasmHashesUpdated",
+  nativeTokenUpdated: "NativeTokenUpdated",
 } as const;
 
 export interface SorobanEvent {
@@ -2571,3 +2574,83 @@ export function subscribeToRecurringStreamCompleted(
   }, opts);
 }
 
+
+// ─── Governor factory events ──────────────────────────────────────────────────
+
+/** Decoded `GovernorDeployed` event emitted by the governor factory. */
+export interface GovernorDeployedEventData {
+  id: bigint;
+  governor: string;
+  timelock: string;
+  tokenVotes: string;
+  governorWasm: string;
+  timelockWasm: string;
+  tokenVotesWasm: string;
+  treasury: string | null;
+  deployer: string;
+  timestamp: bigint;
+}
+
+export function parseGovernorDeployedEvent(
+  event: SorobanEvent
+): GovernorDeployedEventData | null {
+  if (event.topic[0] !== TOPICS.governorDeployed || !isRecord(event.value)) return null;
+  const id = toBigInt(event.value.id);
+  const timestamp = toBigInt(event.value.timestamp);
+  if (id === null || timestamp === null) return null;
+
+  return {
+    id,
+    governor: String(event.value.governor ?? ""),
+    timelock: String(event.value.timelock ?? ""),
+    tokenVotes: String(event.value.token_votes ?? ""),
+    governorWasm: String(event.value.governor_wasm ?? ""),
+    timelockWasm: String(event.value.timelock_wasm ?? ""),
+    tokenVotesWasm: String(event.value.token_votes_wasm ?? ""),
+    treasury: event.value.treasury == null ? null : String(event.value.treasury),
+    deployer: String(event.value.deployer ?? ""),
+    timestamp,
+  };
+}
+
+/** Decoded `WasmHashesUpdated` event emitted by the governor factory. */
+export interface WasmHashesUpdatedEventData {
+  governorWasm: string;
+  timelockWasm: string;
+  tokenVotesWasm: string;
+  timestamp: bigint;
+}
+
+export function parseWasmHashesUpdatedEvent(
+  event: SorobanEvent
+): WasmHashesUpdatedEventData | null {
+  if (event.topic[0] !== TOPICS.wasmHashesUpdated || !isRecord(event.value)) return null;
+  const timestamp = toBigInt(event.value.timestamp);
+  if (timestamp === null) return null;
+
+  return {
+    governorWasm: String(event.value.governor_wasm ?? ""),
+    timelockWasm: String(event.value.timelock_wasm ?? ""),
+    tokenVotesWasm: String(event.value.token_votes_wasm ?? ""),
+    timestamp,
+  };
+}
+
+/** Decoded `NativeTokenUpdated` event emitted by the governor factory. */
+export interface NativeTokenUpdatedEventData {
+  token: string;
+  timestamp: bigint;
+}
+
+export function parseNativeTokenUpdatedEvent(
+  event: SorobanEvent
+): NativeTokenUpdatedEventData | null {
+  if (event.topic[0] !== TOPICS.nativeTokenUpdated || !isRecord(event.value)) return null;
+  const timestamp = toBigInt(event.value.timestamp);
+  if (timestamp === null) return null;
+
+  return {
+    token: String(event.value.token ?? ""),
+    timestamp,
+  };
+}

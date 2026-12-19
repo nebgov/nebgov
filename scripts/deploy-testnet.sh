@@ -361,6 +361,22 @@ stellar contract invoke \
   2>/dev/null && ok "factory native token configured" \
   || warn "factory native token already configured (or update failed — check manually)"
 
+info "Configuring factory treasury WASM ..."
+TREASURY_HASH="$(stellar contract install \
+  --wasm "$WASM_DIR/sorogov_treasury.wasm" \
+  --source "$IDENTITY" \
+  --network "$NETWORK")"
+
+stellar contract invoke \
+  --id "$FACTORY_ADDRESS" \
+  --source "$IDENTITY" \
+  --network "$NETWORK" \
+  -- set_treasury_wasm \
+  --admin "$DEPLOYER_ADDR" \
+  --treasury_wasm "$TREASURY_HASH" \
+  2>/dev/null && ok "factory treasury wasm configured" \
+  || warn "factory treasury wasm already configured (or update failed — check manually)"
+
 # -- Initialize signal-anchor -----------------------------------------
 info "Initializing signal-anchor ..."
 stellar contract invoke \
