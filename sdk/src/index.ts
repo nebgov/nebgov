@@ -51,7 +51,13 @@ export { ProposalBondsClient } from "./proposalBonds";
 export type { ProposalBondsConfig } from "./proposalBonds";
 export { VotingRewardsClient } from "./votingRewards";
 export type { VotingRewardsConfig } from "./votingRewards";
-export { TreasuryStrategiesClient } from "./treasuryStrategies";
+export {
+  TreasuryStrategiesClient,
+  encodeTreasuryStrategiesRegisterArgs,
+  encodeTreasuryStrategiesUpdateArgs,
+  encodeTreasuryStrategiesReactivateArgs,
+  encodeTreasuryStrategiesDeactivateArgs,
+} from "./treasuryStrategies";
 export type { TreasuryStrategiesConfig } from "./treasuryStrategies";
 export {
   TreasuryStreamsClient,
@@ -329,6 +335,20 @@ export {
   subscribeToRecurringStreamCancelled,
   parseRecurringStreamCompletedEvent,
   subscribeToRecurringStreamCompleted,
+  parseConvictionProposalCreatedEvent,
+  subscribeToConvictionProposalCreated,
+  parseConvictionStakeUpdatedEvent,
+  subscribeToConvictionStakeUpdated,
+  parseConvictionUpdatedEvent,
+  subscribeToConvictionUpdated,
+  parseConvictionProposalExecutedEvent,
+  subscribeToConvictionProposalExecuted,
+  parseConvictionProposalCancelledEvent,
+  subscribeToConvictionProposalCancelled,
+  parseConvictionConfigUpdatedEvent,
+  subscribeToConvictionConfigUpdated,
+  parseConvictionAdminChangedEvent,
+  subscribeToConvictionAdminChanged,
 } from "./events";
 export type {
   OptimisticProposalCreatedEventData,
@@ -357,4 +377,11 @@ export type {
   RecurringStreamResumedEventData,
   RecurringStreamCancelledEventData,
   RecurringStreamCompletedEventData,
+  ConvictionProposalCreatedEventData,
+  ConvictionStakeUpdatedEventData,
+  ConvictionUpdatedEventData,
+  ConvictionProposalExecutedEventData,
+  ConvictionProposalCancelledEventData,
+  ConvictionConfigUpdatedEventData,
+  ConvictionAdminChangedEventData,
 } from "./events";
