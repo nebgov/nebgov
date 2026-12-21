@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Liquidity: `create_pool` emits `PoolCreated(outcome_a, outcome_b, token_a, token_b)` and `initialize_pool` emits `PoolInitialized(outcome_a, outcome_b, fee_bps)`, both with outcomes in normalized order. The SDK adds `parsePoolCreatedEvent` / `parsePoolInitializedEvent` and `subscribeToPoolCreated` / `subscribeToPoolInitialized`; the indexer stores pools in `liquidity_pools` (migration 037), broadcasts `pool_created` / `pool_initialized`, and serves them at `GET /liquidity/pools` (#1772)
 - Treasury: reference documentation for the multisig lifecycle, spending caps,
   batch transfers, ownership changes, slashing, upgrades, and budget streams;
   plus fuzz targets for guardian-council and treasury-strategies. (#1869, #1871, #1872)
