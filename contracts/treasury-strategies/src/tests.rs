@@ -207,6 +207,7 @@ fn test_get_treasury_returns_configured_treasury() {
 #[test]
 fn test_deposit_via_real_treasury_multisig_without_mock_all_auths() {
     use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+    use soroban_sdk::xdr::ToXdr;
     use soroban_sdk::{vec, IntoVal, Symbol, Val};
     use sorogov_treasury::{TreasuryContract, TreasuryContractClient};
 

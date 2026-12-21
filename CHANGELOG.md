@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Build: `main` compiles again for every contract library and for the governor, governor-factory, liquidity and treasury-strategies test modules: add the `TreasuryError::InvalidThreshold` variant that `initialize` already used (code 35, mirrored in the SDK), add missing `&env` borrows in governor and token-votes-wrapper, and fix trait imports, typed-error comparisons and a moved value in those tests
 - Optimistic Governor: cancelling an objected proposal no longer refunds its bond, so the anti-spam bond is actually at risk (#1539)
 - Treasury Streams: a stream that pays its last whole interval is removed from `get_active_streams`, and the backend executor skips completed streams (#1542)
 - Voting Rewards: `publish_epoch_root` finalizes the epoch even when `total_reward_amount` is 0, so an empty epoch's root can't be overwritten (#1545)

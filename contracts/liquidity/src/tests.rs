@@ -2,7 +2,7 @@ use super::{DataKey, LiquidityContract, LiquidityContractClient, LiquidityError}
 use soroban_sdk::xdr::ToXdr;
 use soroban_sdk::{
     contract, contractimpl, contracttype,
-    testutils::{Address as _, Ledger as _},
+    testutils::{storage::Instance as _, Address as _, Ledger as _},
     Address, Bytes, Env, IntoVal, String, Symbol, Val, Vec,
 };
 use sorogov_governor::{GovernorContract, GovernorContractClient, VoteSupport, VoteType};
@@ -826,7 +826,7 @@ fn test_remove_liquidity_missing_pool_tokens_returns_typed_error() {
 
     assert!(matches!(
         client.try_remove_liquidity(&provider, &0, &1, &10_000),
-        Err(Ok(LiquidityError::PoolTokensNotFound))
+        Err(Ok(e)) if e == LiquidityError::PoolTokensNotFound.into()
     ));
 }
 
@@ -846,7 +846,7 @@ fn test_swap_missing_pool_tokens_returns_typed_error() {
 
     assert!(matches!(
         client.try_swap(&trader, &0, &1, &100, &0),
-        Err(Ok(LiquidityError::PoolTokensNotFound))
+        Err(Ok(e)) if e == LiquidityError::PoolTokensNotFound.into()
     ));
 }
 
