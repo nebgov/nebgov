@@ -14,4 +14,9 @@ describe("recurring stream schedule", () => {
     expect(validateRecurringSchedule("1", "4294967296", "10")).not.toBeNull();
     expect(validateRecurringSchedule("1", "100", "0")).not.toBeNull();
   });
+
+  it("rejects a start ledger in the past when currentLedger is provided", () => {
+    expect(validateRecurringSchedule("99", "200", "10", 100)).toMatch(/past/);
+    expect(validateRecurringSchedule("100", "200", "10", 100)).toBeNull();
+  });
 });
