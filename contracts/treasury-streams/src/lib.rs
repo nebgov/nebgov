@@ -102,9 +102,11 @@ impl TreasuryStreamsContract {
         if interval_ledgers == 0 {
             env.panic_with_error(TreasuryStreamsError::InvalidInterval);
         }
-        if end_ledger <= start_ledger
+        let now = env.ledger().sequence();
+        if start_ledger < now
+            || end_ledger <= start_ledger
             || end_ledger - start_ledger < interval_ledgers
-            || end_ledger <= env.ledger().sequence()
+            || end_ledger <= now
         {
             env.panic_with_error(TreasuryStreamsError::InvalidSchedule);
         }
