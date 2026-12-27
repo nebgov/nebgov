@@ -6,8 +6,8 @@ mod events;
 pub use error::ConvictionVotingError;
 
 use soroban_sdk::{
-    contract, contractclient, contractimpl, contracttype, xdr::FromXdr, Address, Bytes, Env, Map,
-    Symbol, TryIntoVal, Val, Vec,
+    contract, contractclient, contractimpl, contracttype, token, xdr::FromXdr, Address, Bytes, Env,
+    Map, Symbol, TryIntoVal, Val, Vec,
 };
 
 const BPS: i128 = 10_000;
@@ -281,7 +281,12 @@ impl ConvictionVotingContract {
             return proposal.conviction;
         }
         let mut proposal = Self::update_conviction(&env, proposal);
-        let threshold = Self::get_required_threshold(env.clone(), proposal.requested_amount);
+        let threshold = if proposal.requested_amount == 0 {
+            Self::get_required_threshold(env.clone(), 0)
+        } else {
+            let token = Self::extract_requested_token(&env, &proposal.calldata);
+            Self::get_required_threshold_for_token(env.clone(), token, proposal.requested_amount)
+        };
         if proposal.conviction >= threshold {
             proposal.executed = true;
             env.storage()
@@ -336,43 +341,46 @@ impl ConvictionVotingContract {
         result
     }
 
-    /// Return the dynamic threshold for a requested token amount.
+    /// Return the dynamic threshold for a requested token amount measured against
+    /// the governance votes token supply. Retained for backward compatibility;
+    /// proposal execution (`checkpoint_conviction`) uses
+    /// `get_required_threshold_for_token` so requests are scaled against the
+    /// treasury's balance of the requested asset.
     pub fn get_required_threshold(env: Env, requested_amount: i128) -> i128 {
         Self::require_initialized(&env);
         if requested_amount < 0 {
             env.panic_with_error(ConvictionVotingError::InvalidAmount);
         }
-        let minimum: i128 = env
-            .storage()
-            .instance()
-            .get(&DataKey::MinThresholdConviction)
-            .unwrap_or_else(|| env.panic_with_error(ConvictionVotingError::NotInitialized));
+        let minimum = Self::min_threshold(&env);
         if requested_amount == 0 {
             return minimum;
         }
         let supply = Self::votes_client(&env).get_past_total_supply(&env.ledger().sequence());
-        if supply <= 0 {
-            return i128::MAX;
+        Self::threshold_for_balance(&env, minimum, requested_amount, supply)
+    }
+
+    /// Return the dynamic threshold for a requested amount of `token`, measured
+    /// against the treasury contract's live balance of that same `token`.
+    pub fn get_required_threshold_for_token(
+        env: Env,
+        token: Address,
+        requested_amount: i128,
+    ) -> i128 {
+        Self::require_initialized(&env);
+        if requested_amount < 0 {
+            env.panic_with_error(ConvictionVotingError::InvalidAmount);
         }
-        let max_ratio: u32 = env
+        let minimum = Self::min_threshold(&env);
+        if requested_amount == 0 {
+            return minimum;
+        }
+        let treasury: Address = env
             .storage()
             .instance()
-            .get(&DataKey::MaxRatioBps)
+            .get(&DataKey::Treasury)
             .unwrap_or_else(|| env.panic_with_error(ConvictionVotingError::NotInitialized));
-        let ratio = requested_amount
-            .checked_mul(BPS)
-            .and_then(|v| v.checked_div(supply))
-            .unwrap_or(i128::MAX);
-        if ratio >= max_ratio as i128 {
-            return i128::MAX;
-        }
-        let gap = max_ratio as i128 - ratio;
-        minimum
-            .checked_mul(max_ratio as i128)
-            .and_then(|v| v.checked_mul(max_ratio as i128))
-            .and_then(|v| v.checked_div(gap))
-            .and_then(|v| v.checked_div(gap))
-            .unwrap_or(i128::MAX)
+        let treasury_balance = token::Client::new(&env, &token).balance(&treasury);
+        Self::threshold_for_balance(&env, minimum, requested_amount, treasury_balance)
     }
 
     /// Cancel an unexecuted proposal as its proposer or the module admin.
@@ -403,6 +411,55 @@ impl ConvictionVotingContract {
         }
     }
 
+    fn min_threshold(env: &Env) -> i128 {
+        env.storage()
+            .instance()
+            .get(&DataKey::MinThresholdConviction)
+            .unwrap_or_else(|| env.panic_with_error(ConvictionVotingError::NotInitialized))
+    }
+
+    fn threshold_for_balance(
+        env: &Env,
+        minimum: i128,
+        requested_amount: i128,
+        available_balance: i128,
+    ) -> i128 {
+        if available_balance <= 0 {
+            return i128::MAX;
+        }
+        let max_ratio: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MaxRatioBps)
+            .unwrap_or_else(|| env.panic_with_error(ConvictionVotingError::NotInitialized));
+        let ratio = requested_amount
+            .checked_mul(BPS)
+            .and_then(|v| v.checked_div(available_balance))
+            .unwrap_or(i128::MAX);
+        if ratio >= max_ratio as i128 {
+            return i128::MAX;
+        }
+        let gap = max_ratio as i128 - ratio;
+        minimum
+            .checked_mul(max_ratio as i128)
+            .and_then(|v| v.checked_mul(max_ratio as i128))
+            .and_then(|v| v.checked_div(gap))
+            .and_then(|v| v.checked_div(gap))
+            .unwrap_or(i128::MAX)
+    }
+
+    fn extract_requested_token(env: &Env, calldata: &Bytes) -> Address {
+        let args = Vec::<Val>::from_xdr(env, calldata)
+            .unwrap_or_else(|_| env.panic_with_error(ConvictionVotingError::InvalidCalldata));
+        if args.len() != 3 {
+            env.panic_with_error(ConvictionVotingError::InvalidFundingAction);
+        }
+        args.get(0)
+            .unwrap()
+            .try_into_val(env)
+            .unwrap_or_else(|_| env.panic_with_error(ConvictionVotingError::InvalidFundingAction))
+    }
+
     fn validate_funding_action(
         env: &Env,
         target: &Address,
@@ -423,6 +480,11 @@ impl ConvictionVotingContract {
         if args.len() != 3 {
             env.panic_with_error(ConvictionVotingError::InvalidFundingAction);
         }
+        let _token: Address = args
+            .get(0)
+            .unwrap()
+            .try_into_val(env)
+            .unwrap_or_else(|_| env.panic_with_error(ConvictionVotingError::InvalidFundingAction));
         let amount: i128 = args
             .get(2)
             .unwrap()

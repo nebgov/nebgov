@@ -118,7 +118,7 @@ fn admin_can_update_config_and_rotate_authority() {
     client.set_admin(&f.admin, &replacement);
     assert_eq!(
         client.try_update_config(&f.admin, &8_000, &2_000, &300, &9_000),
-        Err(Ok(ConvictionVotingError::Unauthorized)),
+        Err(Ok(ConvictionVotingError::Unauthorized.into())),
     );
     client.update_config(&replacement, &8_000, &2_000, &300, &9_000);
 }
@@ -138,7 +138,7 @@ fn update_config_reuses_initialize_bounds() {
     ] {
         assert_eq!(
             client.try_update_config(&f.admin, &decay, &ratio, &minimum, &weight),
-            Err(Ok(ConvictionVotingError::InvalidConfiguration)),
+            Err(Ok(ConvictionVotingError::InvalidConfiguration.into())),
         );
     }
 }
@@ -275,5 +275,130 @@ fn requested_amount_must_match_transfer_calldata() {
         &Symbol::new(&f.env, "transfer"),
         &args.to_xdr(&f.env),
         &0,
+    );
+}
+
+fn token_proposal(fixture: &Fixture, token: &Address, requested: i128) -> u64 {
+    let mut args = Vec::<Val>::new(&fixture.env);
+    args.push_back(token.clone().into_val(&fixture.env));
+    args.push_back(fixture.proposer.clone().into_val(&fixture.env));
+    args.push_back(requested.into_val(&fixture.env));
+    ConvictionVotingContractClient::new(&fixture.env, &fixture.contract_id).create_proposal(
+        &fixture.proposer,
+        &fixture.treasury,
+        &Symbol::new(&fixture.env, "transfer"),
+        &args.to_xdr(&fixture.env),
+        &requested,
+    )
+}
+
+#[test]
+fn threshold_uses_treasury_balance_for_low_decimal_token() {
+    let f = setup(100);
+    let client = ConvictionVotingContractClient::new(&f.env, &f.contract_id);
+    // Governance votes token supply is 1_000_000 (from setup); give treasury 50_000
+    // units of a 6-decimal-scale token (e.g., 0.05 USDC or a small treasury reserve).
+    let token_admin = Address::generate(&f.env);
+    let usdc_id = f
+        .env
+        .register_stellar_asset_contract_v2(token_admin)
+        .address();
+    soroban_sdk::token::StellarAssetClient::new(&f.env, &usdc_id).mint(&f.treasury, &50_000);
+
+    // 10_000 is only 1% of the votes-token supply (tiny legacy threshold),
+    // but 20% of the treasury's USDC balance (>= max_ratio_bps = 2_000 -> i128::MAX).
+    assert!(client.get_required_threshold(&10_000) < 1_000);
+    assert_eq!(
+        client.get_required_threshold_for_token(&usdc_id, &10_000),
+        i128::MAX
+    );
+
+    let id = token_proposal(&f, &usdc_id, 10_000);
+    client.stake(&f.staker, &id, &100_000);
+    f.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number = 200);
+    client.checkpoint_conviction(&id);
+    assert!(!client.get_proposal(&id).executed);
+    assert_eq!(TargetClient::new(&f.env, &f.target_id).calls(), 0);
+}
+
+#[test]
+fn threshold_uses_treasury_balance_for_high_decimal_token() {
+    let f = setup(100);
+    let client = ConvictionVotingContractClient::new(&f.env, &f.contract_id);
+    // High-decimal (18 decimals) asset whose raw units vastly exceed the votes supply (1_000_000).
+    let scale: i128 = 1_000_000_000_000_000_000;
+    let token_admin = Address::generate(&f.env);
+    let asset_id = f
+        .env
+        .register_stellar_asset_contract_v2(token_admin)
+        .address();
+    soroban_sdk::token::StellarAssetClient::new(&f.env, &asset_id)
+        .mint(&f.treasury, &(10_000 * scale));
+
+    let requested = 100 * scale; // 1% of treasury (100 bps)
+    // Legacy votes-supply check returns i128::MAX because raw units >> 1_000_000.
+    assert_eq!(client.get_required_threshold(&requested), i128::MAX);
+    // Token-scoped check computes ratio = 100 bps: 100 * 2000^2 / 1900^2 = 110.
+    assert_eq!(
+        client.get_required_threshold_for_token(&asset_id, &requested),
+        110
+    );
+
+    let id = token_proposal(&f, &asset_id, requested);
+    client.stake(&f.staker, &id, &1_000);
+    f.env.ledger().with_mut(|ledger| ledger.sequence_number = 5);
+    let conviction = client.checkpoint_conviction(&id);
+    assert!(conviction >= 110);
+    assert!(client.get_proposal(&id).executed);
+    assert_eq!(TargetClient::new(&f.env, &f.target_id).calls(), 1);
+}
+
+#[test]
+fn zero_treasury_balance_blocks_execution() {
+    let f = setup(100);
+    let client = ConvictionVotingContractClient::new(&f.env, &f.contract_id);
+    let token_admin = Address::generate(&f.env);
+    let empty_token = f
+        .env
+        .register_stellar_asset_contract_v2(token_admin)
+        .address();
+
+    assert_eq!(
+        client.get_required_threshold_for_token(&empty_token, &1),
+        i128::MAX
+    );
+    assert_eq!(
+        client.get_required_threshold_for_token(&empty_token, &0),
+        100
+    );
+
+    let id = token_proposal(&f, &empty_token, 1);
+    client.stake(&f.staker, &id, &100_000);
+    f.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number = 50);
+    client.checkpoint_conviction(&id);
+    assert!(!client.get_proposal(&id).executed);
+}
+
+#[test]
+fn create_proposal_rejects_non_address_token_arg() {
+    let f = setup(100);
+    let mut args = Vec::<Val>::new(&f.env);
+    args.push_back(42u32.into_val(&f.env));
+    args.push_back(f.proposer.clone().into_val(&f.env));
+    args.push_back(500i128.into_val(&f.env));
+    let res = ConvictionVotingContractClient::new(&f.env, &f.contract_id).try_create_proposal(
+        &f.proposer,
+        &f.treasury,
+        &Symbol::new(&f.env, "transfer"),
+        &args.to_xdr(&f.env),
+        &500,
+    );
+    assert_eq!(
+        res,
+        Err(Ok(ConvictionVotingError::InvalidFundingAction.into()))
     );
 }
