@@ -64,6 +64,7 @@ impl Target {
 struct Fixture {
     env: Env,
     contract_id: Address,
+    votes_id: Address,
     target_id: Address,
     proposer: Address,
     staker: Address,
@@ -98,6 +99,7 @@ fn setup(minimum: i128) -> Fixture {
     Fixture {
         env,
         contract_id,
+        votes_id,
         target_id,
         proposer,
         staker,
@@ -118,7 +120,7 @@ fn admin_can_update_config_and_rotate_authority() {
     client.set_admin(&f.admin, &replacement);
     assert_eq!(
         client.try_update_config(&f.admin, &8_000, &2_000, &300, &9_000),
-        Err(Ok(ConvictionVotingError::Unauthorized)),
+        Err(Ok(ConvictionVotingError::Unauthorized.into())),
     );
     client.update_config(&replacement, &8_000, &2_000, &300, &9_000);
 }
@@ -138,7 +140,7 @@ fn update_config_reuses_initialize_bounds() {
     ] {
         assert_eq!(
             client.try_update_config(&f.admin, &decay, &ratio, &minimum, &weight),
-            Err(Ok(ConvictionVotingError::InvalidConfiguration)),
+            Err(Ok(ConvictionVotingError::InvalidConfiguration.into())),
         );
     }
 }
@@ -276,4 +278,135 @@ fn requested_amount_must_match_transfer_calldata() {
         &args.to_xdr(&f.env),
         &0,
     );
+}
+
+#[test]
+fn transfer_and_restake_prevents_double_accrual() {
+    let f = setup(i128::MAX / 4);
+    let client = ConvictionVotingContractClient::new(&f.env, &f.contract_id);
+    let votes = MockVotesClient::new(&f.env, &f.votes_id);
+
+    let alice = Address::generate(&f.env);
+    let bob = Address::generate(&f.env);
+    votes.set_votes(&alice, &1_000);
+    votes.set_votes(&bob, &0);
+
+    let proposal_a = proposal(&f, 0);
+    let proposal_b = proposal(&f, 0);
+
+    // Alice stakes 1,000 on proposal A.
+    client.stake(&alice, &proposal_a, &1_000);
+    assert_eq!(client.get_effective_total_staked(&proposal_a), 1_000);
+
+    // Alice transfers/delegates her 1,000 voting power to Bob, who stakes it on proposal B.
+    votes.set_votes(&alice, &0);
+    votes.set_votes(&bob, &1_000);
+    client.stake(&bob, &proposal_b, &1_000);
+
+    assert_eq!(client.get_effective_total_staked(&proposal_a), 0);
+    assert_eq!(client.get_effective_total_staked(&proposal_b), 1_000);
+
+    // Advance 20 ledgers and checkpoint both proposals.
+    f.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number = 21);
+
+    let conviction_a = client.checkpoint_conviction(&proposal_a);
+    let conviction_b = client.checkpoint_conviction(&proposal_b);
+
+    // Proposal A accrues zero conviction because Alice's live voting power dropped to 0,
+    // while Proposal B accrues conviction normally from Bob's active 1,000 votes.
+    assert_eq!(conviction_a, 0);
+    assert!(conviction_b > 0);
+}
+
+#[test]
+fn partial_balance_drop_clamps_effective_stake_during_accrual() {
+    let f = setup(i128::MAX / 4);
+    let client = ConvictionVotingContractClient::new(&f.env, &f.contract_id);
+    let votes = MockVotesClient::new(&f.env, &f.votes_id);
+
+    let alice = Address::generate(&f.env);
+    let baseline = Address::generate(&f.env);
+    votes.set_votes(&alice, &1_000);
+    votes.set_votes(&baseline, &400);
+
+    let prop_clamped = proposal(&f, 0);
+    let prop_baseline = proposal(&f, 0);
+
+    client.stake(&alice, &prop_clamped, &1_000);
+    client.stake(&baseline, &prop_baseline, &400);
+
+    // Alice transfers 600 tokens away, leaving only 400 voting power.
+    votes.set_votes(&alice, &400);
+    assert_eq!(client.get_effective_total_staked(&prop_clamped), 400);
+
+    f.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number = 15);
+
+    let clamped_conviction = client.checkpoint_conviction(&prop_clamped);
+    let baseline_conviction = client.checkpoint_conviction(&prop_baseline);
+
+    // Clamped proposal accrues the exact same conviction as an honest 400-vote stake.
+    assert_eq!(clamped_conviction, baseline_conviction);
+}
+
+#[test]
+fn moving_tokens_after_partial_accrual_decays_conviction_and_blocks_execution() {
+    let f = setup(5_000);
+    let client = ConvictionVotingContractClient::new(&f.env, &f.contract_id);
+    let votes = MockVotesClient::new(&f.env, &f.votes_id);
+
+    let alice = Address::generate(&f.env);
+    let bob = Address::generate(&f.env);
+    votes.set_votes(&alice, &1_000);
+    votes.set_votes(&bob, &0);
+
+    let prop_a = proposal(&f, 0);
+    let prop_b = proposal(&f, 0);
+
+    client.stake(&alice, &prop_a, &1_000);
+    f.env.ledger().with_mut(|ledger| ledger.sequence_number = 4);
+    let before_transfer = client.checkpoint_conviction(&prop_a);
+    assert!(before_transfer > 0 && before_transfer < 5_000);
+    assert!(!client.get_proposal(&prop_a).executed);
+
+    // Alice transfers all voting power to Bob, who backs proposal B.
+    votes.set_votes(&alice, &0);
+    votes.set_votes(&bob, &1_000);
+    client.stake(&bob, &prop_b, &1_000);
+
+    f.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number = 30);
+    let after_transfer_a = client.checkpoint_conviction(&prop_a);
+    let after_transfer_b = client.checkpoint_conviction(&prop_b);
+
+    // Proposal A decays and never executes, whereas Proposal B reaches threshold and executes.
+    assert!(after_transfer_a < before_transfer);
+    assert!(!client.get_proposal(&prop_a).executed);
+    assert!(after_transfer_b >= 5_000);
+    assert!(client.get_proposal(&prop_b).executed);
+    assert_eq!(TargetClient::new(&f.env, &f.target_id).calls(), 1);
+}
+
+#[test]
+fn negative_votes_clamp_to_zero_without_reducing_other_stakers() {
+    let f = setup(i128::MAX / 4);
+    let client = ConvictionVotingContractClient::new(&f.env, &f.contract_id);
+    let votes = MockVotesClient::new(&f.env, &f.votes_id);
+
+    let alice = Address::generate(&f.env);
+    let bob = Address::generate(&f.env);
+    votes.set_votes(&alice, &1_000);
+    votes.set_votes(&bob, &500);
+
+    let id = proposal(&f, 0);
+    client.stake(&alice, &id, &1_000);
+    client.stake(&bob, &id, &500);
+
+    // Defensive check: a negative vote balance from the votes contract clamps to 0.
+    votes.set_votes(&alice, &-250);
+    assert_eq!(client.get_effective_total_staked(&id), 500);
 }

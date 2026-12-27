@@ -186,6 +186,15 @@ amount argument must equal `requestedAmount`. Proposals with
 `requestedAmount: 0` therefore cannot execute a non-zero transfer, and
 arbitrary targets or function names are rejected at creation time.
 
+### Stake Power Model (Non-Custodial Live Clamping)
+
+Conviction voting uses a **non-custodial live-clamping** model rather than escrowing tokens:
+
+- `stake(staker, proposal_id, amount)` verifies `get_votes(staker) >= amount` at stake time and limits each staker to one active proposal at a time, without transferring or locking tokens.
+- Whenever conviction is accrued (`update_conviction` / `checkpoint_conviction`), every staker's contribution is re-validated against their live voting power and clamped to `min(stake, max(get_votes(staker), 0))` (also readable via `get_effective_total_staked(proposal_id)`).
+- If a staker transfers or delegates their tokens to another account that stakes on a second proposal, the original staker's effective stake immediately drops to their remaining voting power (e.g. `0`), preventing the same balance from simultaneously accruing conviction on two proposals.
+- Because clamping is evaluated against live balances at checkpoint time (rather than per-ledger history), calling `checkpoint_conviction` regularly ensures balance reductions are reflected promptly in accrued conviction.
+
 ### Attack Vectors and Mitigations
 
 **Validator Centralization**: If a few large holders control most conviction, they effectively govern alone. Mitigation:
@@ -197,10 +206,9 @@ arbitrary targets or function names are rejected at creation time.
 - Set conviction thresholds relative to total voting power (e.g., 10% of total supply)
 - Require minimum participation before execution
 
-**Illiquidity**: Tokens staked in conviction voting are illiquid until unstaked. Participants cannot participate in other votes while funds are staked. Mitigation:
-- Allow unstaking at any time (with optional cooldown)
-- Use smaller stake amounts for frequent proposals
-- Combine with liquid staking derivatives
+**Transfer-and-Restake (Double Backing)**: Because stakes are non-custodial and tokens remain liquid, a holder could stake on Proposal A and then transfer or delegate those tokens to a second account backing Proposal B. Mitigation:
+- Live clamping (`min(stake, max(get_votes(staker), 0))`) during conviction accrual ensures transferred/delegated balances stop accruing conviction on Proposal A as soon as their voting power drops.
+- Permissionless `checkpoint_conviction` lets any observer checkpoint proposals promptly when large balance movements occur.
 
 **Apathy**: If governance doesn't actively promote conviction voting, participation may be too low. Mitigation:
 - Publicize proposals and their conviction status

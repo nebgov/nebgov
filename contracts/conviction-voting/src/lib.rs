@@ -336,6 +336,13 @@ impl ConvictionVotingContract {
         result
     }
 
+    /// Return the live effective stake backing a proposal after clamping each
+    /// staker's recorded stake to `min(stake, max(get_votes(staker), 0))`.
+    pub fn get_effective_total_staked(env: Env, proposal_id: u64) -> i128 {
+        Self::must_get_proposal(&env, proposal_id);
+        Self::effective_total_staked(&env, proposal_id)
+    }
+
     /// Return the dynamic threshold for a requested token amount.
     pub fn get_required_threshold(env: Env, requested_amount: i128) -> i128 {
         Self::require_initialized(&env);
@@ -526,18 +533,11 @@ impl ConvictionVotingContract {
             .remove(&DataKey::StakeByStaker(staker.clone()));
     }
 
-    fn total_staked(env: &Env, proposal_id: u64) -> i128 {
-        env.storage()
-            .persistent()
-            .get(&DataKey::TotalStakedByProposal(proposal_id))
-            .unwrap_or(0)
-    }
-
     fn effective_total_staked(env: &Env, proposal_id: u64) -> i128 {
         let stakes = Self::stakes(env, proposal_id);
         let mut effective_total: i128 = 0;
         for (staker, amount) in stakes.iter() {
-            let votes = Self::votes_client(env).get_votes(&staker);
+            let votes = Self::votes_client(env).get_votes(&staker).max(0);
             let capped_amount = core::cmp::min(amount, votes);
             effective_total = effective_total
                 .checked_add(capped_amount)
